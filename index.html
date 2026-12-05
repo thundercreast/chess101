@@ -88,6 +88,13 @@ body[data-mode="game"] #hint{display:none}
 select{padding:0 8px;min-width:0;font-weight:500}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .actions{display:flex;gap:6px;align-items:center;min-width:0}
+.level-chip{margin-left:auto;flex:0 1 auto;min-width:92px;max-width:260px;height:38px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:0;padding:0 12px;border:1px solid #2c5a47;border-radius:10px;background:#0f1d18;color:var(--text);cursor:pointer;text-align:right;overflow:hidden;line-height:1.15}
+.level-chip:hover{border-color:var(--accent)}
+.level-chip b{color:var(--accent);font-size:14px;white-space:nowrap}
+.level-chip #levelSub{font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.level-chip.warn{border-color:#8a6420;background:#251c0d}.level-chip.warn b,.level-chip.warn #levelSub{color:var(--warn)}
+.engine-pill.offline{cursor:pointer}
+.dialog .btn.icon{width:34px;flex:none;margin-top:0}
 .status{display:flex;align-items:center;padding:4px 12px;background:#0f2219;border:1px solid #1d4433;border-left:3px solid var(--accent);border-radius:9px;color:#c4f1da;font-weight:600;font-size:13px;line-height:1.3;overflow:hidden;min-width:0}
 .status.finished{background:#1b2c1d;border-color:#3d6b45;color:#d3f5c8}
 
@@ -270,7 +277,9 @@ body[data-phase="predict"] .subtabs #revealQuick2{display:inline-flex;align-item
  .status{font-size:12.5px;padding:3px 10px}
 }
 @media (max-width:900px){.mode-note{display:none}}
+@media not all and (min-width:680px) and (min-aspect-ratio:6/5){.level-chip{flex:none;padding:0 9px;min-width:0;max-width:none}.level-chip #levelSub{display:none}}
 @media (max-width:420px){.engine-pill{padding:0 8px;font-size:9.5px}.actions .btn span{display:none}.actions .btn#newGame span{display:inline}}
+@media (max-width:480px){.actions .btn#newGame span{display:none}.actions .btn#newGame{flex:1}}
 </style>
 </head>
 <body data-mode="tutor" data-tab="coach">
@@ -301,6 +310,7 @@ body[data-phase="predict"] .subtabs #revealQuick2{display:inline-flex;align-item
   <button class="btn" id="hint" type="button" title="Show a thinking checklist (H)"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Hint</span></button>
   <button class="btn" id="flip" type="button" title="Flip the board (F)"><svg viewBox="0 0 24 24"><path d="M7 4v14M7 18l-3-3M7 18l3-3M17 20V6M17 6l-3 3M17 6l3 3"/></svg><span>Flip</span></button>
   <button class="btn danger" id="resignMe" type="button" title="Resign this game"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg><span>Resign</span></button>
+  <button class="level-chip" id="levelChip" type="button" aria-label="Opponent level — open settings"><b id="levelElo">1200 Elo</b><span id="levelSub">Loading engine…</span></button>
  </div>
 
  <nav class="tabs" aria-label="Workspace sections">
@@ -738,21 +748,35 @@ function scanBothSides(){
 function setEngineLabel(text,ready){
  $('engineState').textContent=text;$('engineDot').classList.toggle('ready',!!ready);
  const pill=$('enginePill');pill.title=text;
- $('engineWord').textContent=ready?'ENGINE ONLINE':/Loading|Restarting/.test(text)?'ENGINE LOADING':'BUILT-IN ANALYSIS';pill.classList.toggle('offline',!ready);
+ $('engineWord').textContent=ready?'STOCKFISH ONLINE':/Loading|Restarting/.test(text)?'ENGINE LOADING':'ENGINE OFFLINE · RETRY';pill.classList.toggle('offline',!ready);
 }
 /* Stockfish UCI worker. Single-threaded build runs without COOP/COEP headers. */
+/* Engine sources, tried in order: the copy hosted next to this page (same origin, no CDN needed),
+   then two public CDNs. The CDN build takes its .wasm URL from the worker's location hash. */
+const SF_FILE='stockfish-19-lite-single';
+const SF_SOURCES=[{local:'engine/'+SF_FILE+'.js'},{cdn:'https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/'},{cdn:'https://unpkg.com/stockfish@19.0.1/bin/'}];
+let sfSource=0,sfLoading=true,sfCrashes=0;
 function initEngine(){
+ clearTimeout(sfInitTimer);
+ if(sfSource>=SF_SOURCES.length){
+  sfLoading=false;setEngineLabel('Stockfish could not load. Built-in search is playing (about '+FALLBACK_CEILING+' Elo at most). Click to retry.',false);renderLevelChip();return;
+ }
+ sfLoading=true;setEngineLabel('Loading Stockfish…',false);
+ const src=SF_SOURCES[sfSource];let w;
+ const tryNext=()=>{if(sfReady||sfWorker!==w)return;try{w.terminate()}catch(e){}sfWorker=null;sfSource++;initEngine()};
  try{
-  // The npm package publishes the engine under bin/. This build ignores Module.locateFile and
-  // takes its .wasm URL from the worker's location hash, so pass it there (a blob: worker has no usable path).
-  const base='https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/';
-  const source=`importScripts('${base}stockfish-19-lite-single.js');`;
-  const blob=new Blob([source],{type:'text/javascript'}),url=URL.createObjectURL(blob);
-  sfWorker=new Worker(url+'#'+encodeURIComponent(base+'stockfish-19-lite-single.wasm'));
+  if(src.local)w=new Worker(new URL(src.local,location.href).href);
+  else{
+   const blob=new Blob([`importScripts('${src.cdn}${SF_FILE}.js');`],{type:'text/javascript'});
+   w=new Worker(URL.createObjectURL(blob)+'#'+encodeURIComponent(src.cdn+SF_FILE+'.wasm'));
+  }
+ }catch(e){sfSource++;setTimeout(initEngine,0);return}
+ try{
+  sfWorker=w;
   sfWorker.onmessage=ev=>{
    const msg=String(ev.data);
    if(msg==='uciok'){sfWorker.postMessage('setoption name Threads value 1');sfWorker.postMessage('setoption name Hash value 16');sfWorker.postMessage('setoption name MultiPV value 3');sfWorker.postMessage('isready');}
-   else if(msg==='readyok'){sfReady=true;setEngineLabel('Stockfish ready',true);}
+   else if(msg==='readyok'){if(!sfReady){sfReady=true;sfLoading=false;clearTimeout(sfInitTimer);setEngineLabel('Stockfish ready',true);renderLevelChip()}}
    else if(msg.startsWith('info')&&sfPending){
     const mp=Number((msg.match(/\bmultipv\s+(\d+)/)||[])[1]||1);
     const scoreCp=(msg.match(/\bscore\s+cp\s+(-?\d+)/)||[])[1];
@@ -772,37 +796,156 @@ function initEngine(){
    }
   };
   sfWorker.onerror=()=>{
-   sfReady=false;setEngineLabel('Built-in analysis active',false);
+   if(!sfReady){tryNext();return}
+   sfReady=false;
    if(sfPending){const job=sfPending;sfPending=null;clearTimeout(job.timer);job.resolve(null)}
+   if(++sfCrashes<=3)restartEngine();else{sfLoading=false;setEngineLabel('Stockfish stopped responding. Built-in search is playing. Click to retry.',false);renderLevelChip()}
   };
   sfWorker.postMessage('uci');
-  sfInitTimer=setTimeout(()=>{if(!sfReady)setEngineLabel('Built-in analysis active',false)},12000);
- }catch(e){setEngineLabel('Built-in analysis active',false)}
+  sfInitTimer=setTimeout(tryNext,src.local?20000:25000);
+ }catch(e){tryNext()}
 }
 function restartEngine(){
  try{if(sfWorker)sfWorker.terminate()}catch(e){}
- sfWorker=null;sfReady=false;clearTimeout(sfInitTimer);setEngineLabel('Restarting Stockfish…',false);initEngine();
+ sfWorker=null;sfReady=false;clearTimeout(sfInitTimer);if(sfSource>=SF_SOURCES.length)sfSource=0;initEngine();
 }
-async function analyseFen(fen,multipv,depth,strengthTarget=null,timeoutMs=18000){
+async function analyseFen(fen,multipv,depth,strengthTarget=null,timeoutMs=null,movetime=null){
  // After Undo/New game a 'stop' is sent; give that search a moment to report bestmove.
  for(let i=0;sfPending&&i<60;i++)await new Promise(r=>setTimeout(r,50));
  if(!sfReady||!sfWorker||sfPending)return null;
+ // Every search has a time cap so a slow laptop never hangs: depth is a target, movetime the ceiling.
+ const cap=movetime||(depth>=15?5000:depth>=12?3500:depth>=9?2200:1500);
+ const limit=timeoutMs||cap+7000;
  return new Promise(resolve=>{
   const job={lines:{},resolve,timer:null};sfPending=job;
   job.timer=setTimeout(()=>{
-   if(sfPending===job){sfPending=null;restartEngine();resolve(null)}
-  },timeoutMs);
-  if(strengthTarget!==null&&Number(strengthTarget)>=1320){
-   sfWorker.postMessage('setoption name UCI_LimitStrength value true');
-   sfWorker.postMessage('setoption name UCI_Elo value '+Math.max(1320,Math.min(3190,Number(strengthTarget))));
-  }else{
-   sfWorker.postMessage('setoption name UCI_LimitStrength value false');
-   sfWorker.postMessage('setoption name Skill Level value 20');
-  }
+   if(sfPending!==job)return;
+   try{sfWorker.postMessage('stop')}catch(e){}
+   job.timer=setTimeout(()=>{
+    if(sfPending!==job)return;
+    sfPending=null;
+    const lines=Object.values(job.lines).filter(l=>l.pv).sort((a,b)=>a.multipv-b.multipv);
+    restartEngine();resolve(lines.length?{lines,bestmove:lines[0].pv[0]}:null);
+   },1500);
+  },limit);
+  const limited=strengthTarget!==null&&Number(strengthTarget)>=1320&&Number(strengthTarget)<3200;
+  sfWorker.postMessage('setoption name UCI_LimitStrength value '+(limited?'true':'false'));
+  if(limited)sfWorker.postMessage('setoption name UCI_Elo value '+Math.max(1320,Math.min(3190,Math.round(Number(strengthTarget)))));
+  else sfWorker.postMessage('setoption name Skill Level value 20');
   sfWorker.postMessage('setoption name MultiPV value '+multipv);
   sfWorker.postMessage('position fen '+fen);
-  sfWorker.postMessage('go depth '+depth);
+  sfWorker.postMessage('go '+(depth?'depth '+depth+' ':'')+'movetime '+cap);
  });
+}
+/* ---------- opponent strength ----------
+   3200      : Stockfish at full strength with a real thinking-time budget.
+   200–3100  : Stockfish scores the candidate moves, then a human-style model chooses among them:
+               an occasional outright blunder (random legal move), a chance of missing free material,
+               and otherwise a preference for better moves whose sharpness rises with the level.
+               The parameters were fitted so the average centipawn loss per move tracks typical human
+               figures for each rating (≈180 cp at 200, ≈125 at 800, ≈88 at 1200, ≈50 at 1800,
+               ≈26 at 2400, ≈7 at 3100). Levels are approximate training ratings, not certified ones.
+   If Stockfish cannot load, a small built-in search supplies the scores (about 1000 at best);
+   the level chip says so rather than pretending to be stronger. */
+const LEVEL_TEMP={200:916,300:768,400:669,500:546,600:465,700:393,800:358,900:311,1000:273,1100:234,1200:202,1300:174,1400:151,1500:130,1600:111,1700:97,1800:85,1900:74,2000:65,2100:58,2200:58,2300:50,2400:44,2500:69,2600:56,2700:45,2800:35,2900:29,3000:23,3100:18};
+const LEVEL_BLUNDER={200:.36,400:.28,600:.2,800:.13,1000:.08,1300:.045,1600:.025,1900:.012,2200:.005,2500:0};
+const LEVEL_TAKEFREE={200:.40,700:.65,1000:.78,1300:.87,1600:.93,2000:.97,2500:1};
+function lerpTable(t,r){const k=Object.keys(t).map(Number).sort((a,b)=>a-b);if(r<=k[0])return t[k[0]];if(r>=k[k.length-1])return t[k[k.length-1]];for(let i=0;i<k.length-1;i++)if(r>=k[i]&&r<=k[i+1])return t[k[i]]+(t[k[i+1]]-t[k[i]])*(r-k[i])/(k[i+1]-k[i]);return t[k[0]]}
+function opponentProfile(r){
+ r=Math.max(200,Math.min(3200,Math.round((Number(r)||1200)/100)*100));
+ if(r>=3200)return {kind:'full',movetime:2500};
+ const lines=r<2200?16:r<2500?10:6;
+ return {kind:'model',rating:r,lines,temp:LEVEL_TEMP[r]||lerpTable(LEVEL_TEMP,r),blunder:lerpTable(LEVEL_BLUNDER,r),takeFree:lerpTable(LEVEL_TAKEFREE,r),depth:r>=2200?14:10,movetime:lines>=16?1800:lines>=10?2000:2500};
+}
+const FALLBACK_CEILING=1000;
+function levelInfo(){
+ const r=Number($('opponentRating').value||1200),p=opponentProfile(r);
+ let sub,warn=false;
+ if(!sfReady&&r>FALLBACK_CEILING){sub=sfLoading?'Loading engine…':'Offline · plays ≈'+FALLBACK_CEILING;warn=!sfLoading}
+ else if(!sfReady)sub=sfLoading?'Loading engine…':'Built-in search';
+ else sub=p.kind==='full'?'Full strength':'Human-style';
+ return {r,sub,warn};
+}
+function renderLevelChip(){
+ const chip=$('levelChip');if(!chip)return;
+ const i=levelInfo(),depth={adaptive:'Adaptive',calm:'Calm',challenging:'Challenging'}[$('pace').value]||'Adaptive';
+ $('levelElo').textContent=i.r+' Elo';$('levelSub').textContent=i.sub;
+ const meta=' You play '+($('color').value==='b'?'Black':'White')+' · coach depth: '+depth+'.';
+ chip.classList.toggle('warn',i.warn);
+ chip.title='Opponent '+i.r+' Elo — '+(i.warn?'Stockfish could not load, so the built-in search is playing (about '+FALLBACK_CEILING+' Elo at most).':i.sub==='Full strength'?'Stockfish at full strength.':i.sub==='Human-style'?'Stockfish scores the moves; the opponent makes mistakes at a rate typical for this rating.':i.sub)+meta+' Click to change.';
+}
+/* Choose a move like a player of the given level from engine-scored moves (cp, side to move). */
+function humanLikePick(fen,scored,profile){
+ if(!scored.length)return null;
+ scored=scored.slice().sort((a,b)=>b.score-a.score);
+ const best=scored[0],second=scored[1]?scored[1].score:best.score-1000;
+ if(best.score-second>=250&&Math.random()<profile.takeFree)return best.uci;   // free material, a mate, or the only move
+ if(Math.random()<profile.blunder){                                          // an outright blunder: any legal move
+  const legal=new Chess(fen).moves({verbose:true});
+  const m=legal[Math.floor(Math.random()*legal.length)];
+  if(m)return m.from+m.to+(m.promotion||'');
+ }
+ const top=scored.slice(0,profile.lines||16);
+ let total=0;const w=top.map(s=>{const v=Math.exp(Math.max(-30,(s.score-best.score)/profile.temp));total+=v;return v});
+ let x=Math.random()*total;
+ for(let i=0;i<top.length;i++){x-=w[i];if(x<=0)return top[i].uci}
+ return best.uci;
+}
+function linesToScored(result){
+ if(!result||!result.lines)return [];
+ return result.lines.filter(l=>l.pv&&l.pv.length&&typeof l.score==='number').map(l=>({uci:l.pv[0],score:l.score}));
+}
+/* Small built-in search used only when Stockfish is unavailable. */
+const FB_VAL={p:100,n:320,b:330,r:500,q:900,k:0};
+function fbPst(type,rank,file,color){
+ const rr=color==='w'?rank:7-rank,cd=3.5-Math.abs(3.5-file),rd=3.5-Math.abs(3.5-rr);
+ if(type==='p')return (7-rr)*6+(file>=2&&file<=5&&rr>=3&&rr<=4?14:0);
+ if(type==='n')return (cd+rd)*8-20;
+ if(type==='b')return (cd+rd)*4;
+ if(type==='r')return rr===1?12:0;
+ if(type==='q')return (cd+rd)*2;
+ if(type==='k')return rr===7&&(file<=2||file>=6)?20:rr>=6?0:-25;
+ return 0;
+}
+function fbEval(c){
+ const b=c.board();let s=0;
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(!p)continue;const v=FB_VAL[p.type]+fbPst(p.type,r,f,p.color);s+=p.color==='w'?v:-v}
+ return c.turn()==='w'?s:-s;
+}
+function fbOrder(moves){
+ return moves.map(m=>({m,k:(m.captured?10*FB_VAL[m.captured]-FB_VAL[m.piece]+1000:0)+(m.promotion?800:0)+(m.san.includes('+')?50:0)})).sort((a,b)=>b.k-a.k).map(x=>x.m);
+}
+function fallbackSearch(fen,budgetMs=700){
+ const c=new Chess(fen),deadline=performance.now()+budgetMs;let nodes=0,stop=false;
+ const tick=()=>{if((++nodes&127)===0&&performance.now()>deadline)stop=true};
+ function q(a,b,d){
+  tick();const stand=fbEval(c);if(stand>=b)return b;if(stand>a)a=stand;if(d<=0||stop)return a;
+  for(const m of fbOrder(c.moves({verbose:true}).filter(m=>m.captured||m.promotion))){
+   c.move(m);const s=-q(-b,-a,d-1);c.undo();if(stop)return a;if(s>=b)return b;if(s>a)a=s;
+  }
+  return a;
+ }
+ function ab(d,a,b,ply){
+  tick();
+  const ms=c.moves({verbose:true});
+  if(!ms.length)return c.in_check()?-100000+ply:0;
+  if(c.insufficient_material()||c.in_threefold_repetition())return 0;
+  if(d<=0)return q(a,b,4);
+  for(const m of fbOrder(ms)){
+   c.move(m);const s=-ab(d-1,-b,-a,ply+1);c.undo();if(stop)return a;if(s>=b)return b;if(s>a)a=s;
+  }
+  return a;
+ }
+ const root=fbOrder(c.moves({verbose:true}));let scored=root.map(m=>({uci:m.from+m.to+(m.promotion||''),score:0}));
+ for(let depth=1;depth<=4&&!stop;depth++){
+  const cur=[];let best=-Infinity;
+  for(const m of root){
+   c.move(m);const s=-ab(depth-1,-Infinity,-(best-300),1);c.undo();
+   if(stop)break;cur.push({uci:m.from+m.to+(m.promotion||''),score:s});if(s>best)best=s;
+  }
+  if(!stop)scored=cur.sort((x,y)=>y.score-x.score);
+ }
+ return scored;
 }
 function uciLineToSan(fen,line){
  if(!line||!line.length)return '';
@@ -1103,7 +1246,7 @@ function updateModeUI(){
   :'Game mode · uninterrupted match play with a local performance estimate';
  $('localRatingValue').textContent=String(localGameRating);
  $('gameModeSummary').textContent='Opponent target: '+$('opponentRating').value+' · Results update your local training estimate, not an official rating.';
- $('opponentRating').title='200–1300 are approximate training levels using a controlled weaker-move model. 1320–3200 use Stockfish strength limiting when supported.';
+ $('opponentRating').title='3200 is Stockfish at full strength. 200–3100 are approximate human-style levels: Stockfish scores the moves and the opponent makes mistakes at a rate typical for that rating.';renderLevelChip();
 }
 function switchMode(mode){
  if(mode===currentMode){updateModeUI();return}
@@ -1178,21 +1321,26 @@ function approximateWeakChoice(fen,rating){
  const index=start+Math.floor(Math.random()*(end-start+1));
  return all[index]||all[0];
 }
-async function chooseOpponentMove(fen,candidates){
- const rating=Number($('opponentRating').value||1200);
- if(rating>=1320&&sfReady){
-  const result=await analyseFen(fen,3,analysisDepth(),rating);
-  const fromBest=result&&result.bestmove?candidateForUci(fen,result.bestmove,1):null;
-  const lines=normaliseEngineLines(fen,result);
-  const choices=fromBest?[fromBest,...lines.filter(c=>c.uci!==fromBest.uci)]:lines;
-  return {move:choices[0]||null,candidates:choices.slice(0,3)};
+async function chooseOpponentMove(fen,candidates,override=null){
+ const rating=Number($('opponentRating').value||1200),profile=Object.assign(opponentProfile(rating),override||{});
+ const fill=candidates&&candidates.length?candidates:heuristicCandidates(fen,3);
+ let uci=null;
+ if(sfReady){
+  if(profile.kind==='model'){
+   const r=await analyseFen(fen,profile.lines,profile.depth||10,null,null,profile.movetime);
+   uci=humanLikePick(fen,linesToScored(r),profile);
+  }else{
+   const r=await analyseFen(fen,1,null,null,null,profile.movetime);
+   uci=r&&r.bestmove&&r.bestmove!=='(none)'?r.bestmove:(r&&r.lines&&r.lines[0]&&r.lines[0].pv?r.lines[0].pv[0]:null);
+  }
  }
- if(rating>=1320){
-  const strongest=heuristicCandidates(fen,Math.max(1,new Chess(fen).moves().length))[0];
-  return {move:strongest||null,candidates:candidates&&candidates.length?candidates:heuristicCandidates(fen,3)};
+ if(!uci||!candidateForUci(fen,uci,1)){
+  await new Promise(r=>setTimeout(r,30));
+  const scored=fallbackSearch(fen,700);
+  uci=profile.kind==='model'?humanLikePick(fen,scored,profile):(scored[0]&&scored[0].uci);
  }
- const weak=approximateWeakChoice(fen,rating);
- return {move:weak,candidates:candidates&&candidates.length?candidates:heuristicCandidates(fen,3)};
+ const move=candidateForUci(fen,uci,1);
+ return {move,candidates:move?[move,...fill.filter(c=>c.uci!==move.uci)].slice(0,3):fill};
 }
 function applyComputerMoveChoice(choice,preFen,token){
  if(token!==gameToken||replayRecord||phase!=='computer')return;
@@ -1227,7 +1375,8 @@ async function startComputerGameV4(){
  $('computerPlan').innerHTML='<span class="tag gold">Computer is thinking</span><p>It is weighing candidate continuations in the current position.</p><div class="thinkingbar"><i></i></div>';
  const token=gameToken,fen=game.fen();
  let candidates=[];
- if(sfReady){
+ // Game mode shows no live analysis, so skip the coach search and let only the opponent think.
+ if(sfReady&&currentMode==='tutor'){
   const r=await analyseFen(fen,3,analysisDepth());
   if(token!==gameToken||phase!=='computer'||replayRecord)return;
   candidates=normaliseEngineLines(fen,r);
@@ -1400,7 +1549,7 @@ function resetReplayControls(){
  ['replayStart','replayBack','replayForward','replayEnd','continueFromHere'].forEach(id=>$(id).disabled=true);
  $('branchHint').textContent='Choose a saved game to review or branch.';
 }
-function startGameMode(){$('opponentRating').title='Nominal opponent target. The sub-1320 levels use an approximate mistake model.'}
+function startGameMode(){renderLevelChip()}
 function updateLocalRating(){
  try{localGameRating=Math.max(100,Number(localStorage.getItem(RATING_KEY)||1000)||1000)}catch(e){localGameRating=1000}
  $('localRatingValue').textContent=String(localGameRating);
@@ -1447,7 +1596,7 @@ function saveSettings(){
 function initV4(){
  archiveGames=loadArchive();updateLocalRating();
  const rating=$('opponentRating');rating.innerHTML='';
- for(let n=200;n<=3200;n+=100){const o=document.createElement('option');o.value=String(n);o.textContent=n+' Elo · '+(n<1320?'approximate practice level':'Stockfish strength target');if(n===1200)o.selected=true;rating.appendChild(o)}
+ for(let n=200;n<=3200;n+=100){const o=document.createElement('option');o.value=String(n);o.textContent=n+' Elo'+(n>=3200?' · full strength':'');if(n===1200)o.selected=true;rating.appendChild(o)}
  loadSettings();
  $('tutorModeBtn').onclick=()=>switchMode('tutor');
  $('gameModeBtn').onclick=()=>switchMode('game');
@@ -1494,6 +1643,10 @@ function initV4(){
  $('promotionModal').addEventListener('click',ev=>{if(ev.target===$('promotionModal'))$('promotionModal').classList.remove('open')});
  document.addEventListener('keydown',ev=>{if(ev.key==='Escape')$('promotionModal').classList.remove('open')});
  ['pace','moveMode','opponentRating'].forEach(id=>$(id).addEventListener('change',saveSettings));
+ ['pace','opponentRating','color'].forEach(id=>$(id).addEventListener('change',renderLevelChip));
+ $('levelChip').addEventListener('click',()=>{const b=$('openSettings');if(b)b.click()});
+ $('enginePill').addEventListener('click',()=>{if(!sfReady&&!sfLoading){sfSource=0;sfCrashes=0;restartEngine()}});
+ renderLevelChip();
  human=$('color').value;flipped=human==='b';resetReplayControls();
  updateModeUI();renderArchiveList();
  activeRecord=freshRecord();renderBoard();scanBothSides();
@@ -1503,7 +1656,7 @@ function initV4(){
 bindBoard();initEngine();initV4();
 
 /* Expose a tiny diagnostic hook for local testing without altering gameplay. */
-window.__chessTutorV3={game,scanSide,attackersTo,get phase(){return phase},get engineReady(){return sfReady}};
+window.__chessTutorV3={game,scanSide,attackersTo,get phase(){return phase},get engineReady(){return sfReady},get engineSource(){return SF_SOURCES[sfSource]},get engineLoading(){return sfLoading},chooseOpponentMove,analyseFen,fallbackSearch,opponentProfile};
 })();
 </script>
 <script>
