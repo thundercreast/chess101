@@ -144,6 +144,30 @@ select{padding:0 8px;min-width:0;font-weight:500}
 body[data-tab="coach"] #paneCoach{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr)}
 body[data-mode="game"][data-tab="coach"] #paneCoach{grid-template-columns:1fr}
 body[data-tab="scan"] #paneScan,body[data-tab="moves"] #paneMoves,body[data-tab="library"] #paneLibrary,body[data-tab="report"] #paneReport{display:flex}
+#paneReport{flex-direction:column;gap:8px}
+#paneReport #pgnImportPanel{flex:0 0 178px;gap:6px}
+#paneReport #postGameAnalysis{flex:1 1 0;min-height:0}
+.review-pgn{width:100%;min-height:54px;max-height:62px;resize:none;border:1px solid var(--line2);border-radius:8px;background:#0c141c;color:var(--text);padding:8px 10px;font:12px/1.35 var(--mono);outline:none}
+.review-pgn:focus{border-color:var(--accent)}
+.review-tools,.review-transport{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.review-tools input[type=file]{display:none}
+.review-tools label{cursor:pointer}
+.review-tools select{height:29px;font-size:12px}
+.review-tools .btn{height:29px}
+.review-transport{min-height:24px;gap:4px}
+.review-transport .btn{height:26px;font-size:11px;padding:0 8px}
+.review-transport .muted{flex:1 1 140px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px!important}
+.review-branch{height:24px!important;min-height:24px!important;padding:0 7px!important;font-size:10px!important}
+#postGameContent .tablewrap{overflow:hidden}
+@media(max-width:560px){
+ #paneReport #pgnImportPanel{flex:0 0 194px;padding:8px;gap:5px}
+ .review-pgn{min-height:62px;max-height:68px;font-size:11px}
+ .review-tools{gap:4px}
+ .review-tools .btn,.review-tools select{font-size:10px;padding:0 7px;height:27px}
+ .review-transport{gap:3px}
+ .review-transport .btn{height:24px;font-size:10px;padding:0 6px}
+ .review-transport .muted{flex-basis:100%}
+}
 .pane>.card{flex:1 1 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
 #postGameAnalysis{display:flex!important}
@@ -319,7 +343,7 @@ body[data-phase="predict"] .subtabs #revealQuick2{display:inline-flex;align-item
   <button type="button" class="tab" data-tab="scan"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M10.5 7v7M7 10.5h7"/></svg><span>Scan</span></button>
   <button type="button" class="tab" data-tab="moves"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Moves</span></button>
   <button type="button" class="tab" data-tab="library"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM7 3v4M17 3v4M7 11h10M7 15h6"/></svg><span>Library</span></button>
-  <button type="button" class="tab dim" data-tab="report" id="tabReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg><span>Report</span></button>
+  <button type="button" class="tab dim" data-tab="report" id="tabReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg><span>Game Review</span></button>
  </nav>
 
  <div class="panes" id="panes">
@@ -368,9 +392,27 @@ body[data-phase="predict"] .subtabs #revealQuick2{display:inline-flex;align-item
   </section>
 
   <section class="pane" id="paneReport">
+   <article class="card" id="pgnImportPanel">
+    <div class="card-h"><h3 class="section-title">Review a game <span>IMPORT PGN · ENGINE REVIEW</span></h3><span class="muted" id="reviewPosition">No game loaded</span></div>
+    <textarea id="reviewPgn" class="review-pgn" rows="2" spellcheck="false" placeholder='Paste a PGN here, including move numbers if available. Example: 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6'></textarea>
+    <div class="review-tools">
+     <label class="btn small" for="reviewPgnFile">Upload .pgn</label><input id="reviewPgnFile" type="file" accept=".pgn,.txt,text/plain,application/x-chess-pgn">
+     <select id="reviewSide" aria-label="Which side did you play?"><option value="w">I played White</option><option value="b">I played Black</option></select>
+     <button class="btn primary" id="analysePgn" type="button">Analyse game</button>
+    </div>
+    <div class="review-transport">
+     <button class="btn small" id="reviewStart" type="button" disabled>|◀</button>
+     <button class="btn small" id="reviewBack" type="button" disabled>◀</button>
+     <button class="btn small" id="reviewForward" type="button" disabled>▶</button>
+     <button class="btn small" id="reviewEnd" type="button" disabled>▶|</button>
+     <button class="btn small" id="reviewShowBoard" type="button">Show board</button>
+     <button class="btn small" id="reviewBranch" type="button" disabled>Try another continuation</button>
+     <span class="muted" id="reviewStatus">Paste a PGN or upload a .pgn file to begin.</span>
+    </div>
+   </article>
    <article class="card panel" id="postGameAnalysis" style="display:none">
-    <div class="card-h"><h3 class="section-title">Complete game analysis <span id="postGameStatus">READY AFTER GAME</span></h3><div class="pager" data-pager="report"></div></div>
-    <div class="paged" id="postGameContent"><p class="muted">Your full move-by-move report will appear after the game ends.</p></div>
+    <div class="card-h"><h3 class="section-title">Game analysis <span id="postGameStatus">READY AFTER GAME</span></h3><div class="pager" data-pager="report"></div></div>
+    <div class="paged" id="postGameContent"><p class="muted">Import a PGN above to see your mistakes, stronger alternatives and critical moments.</p></div>
    </article>
   </section>
  </div>
@@ -1183,6 +1225,7 @@ renderPredictionOptions=function(candidates){
 };
 
 let currentMode='tutor',activeRecord=null,replayRecord=null,replayIndex=0;
+let reviewRecordId=null;
 let archiveGames=[],localGameRating=1000,analysisRun=0;
 const ARCHIVE_KEY='chessTutorV4Archive',RATING_KEY='chessTutorV4Rating';
 const STANDARD_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -1452,52 +1495,168 @@ function labelLoss(loss){
  if(loss<-.2)return {label:'Excellent',cls:'good'};
  return {label:'Good',cls:'good'};
 }
+function updateReviewControls(){
+ const rec=reviewRecordId&&archiveGames.find(r=>r.id===reviewRecordId);
+ const loaded=!!(rec&&replayRecord&&replayRecord.id===reviewRecordId);
+ const total=loaded?(rec.moves||[]).length:0;
+ $('reviewPosition').textContent=loaded?('Position '+replayIndex+' / '+total):'No game loaded';
+ $('reviewStart').disabled=!loaded||replayIndex===0;
+ $('reviewBack').disabled=!loaded||replayIndex===0;
+ $('reviewForward').disabled=!loaded||replayIndex>=total;
+ $('reviewEnd').disabled=!loaded||replayIndex>=total;
+ $('reviewBranch').disabled=!loaded||replayIndex>=total;
+}
+function pgnTag(pgn,name){
+ const re=new RegExp('^\\\\['+name+'\\\\s+"((?:\\\\\\\\.|[^"])*)"\\\\]','mi'),m=pgn.match(re);
+ return m?m[1].replace(/\\\\(["\\\\])/g,'$1'):'';
+}
+async function importPgnAndAnalyse(){
+ const raw=$('reviewPgn').value.trim(),button=$('analysePgn');
+ if(!raw){$('reviewStatus').textContent='Paste a PGN or choose a file first.';return}
+ button.disabled=true;$('reviewStatus').textContent='Checking the PGN and replaying its moves…';
+ try{
+  const loaded=new Chess();
+  let ok=false;
+  try{ok=loaded.load_pgn(raw,{sloppy:true})}catch(e){ok=false}
+  if(!ok)throw new Error('The PGN could not be read. Check that the move notation and tags are complete.');
+  const history=loaded.history({verbose:true});
+  if(!history.length)throw new Error('No chess moves were found in this PGN.');
+  const fenTag=pgnTag(raw,'FEN'),startFen=fenTag||STANDARD_FEN,root=new Chess(startFen),replay=new Chess(root.fen()),moves=[];
+  history.forEach((saved,index)=>{
+   const move=replay.move({from:saved.from,to:saved.to,promotion:saved.promotion||'q'});
+   if(!move)throw new Error('The imported game becomes illegal at move '+(index+1)+'. The PGN may contain an unsupported variation or notation.');
+   moves.push({uci:uciOf(move),san:move.san});
+  });
+  const white=pgnTag(raw,'White')||'White',black=pgnTag(raw,'Black')||'Black';
+  let result=pgnTag(raw,'Result')||'*';
+  if(result==='*'&&replay.in_checkmate())result=replay.turn()==='w'?'0-1':'1-0';
+  else if(result==='*'&&replay.in_draw())result='1/2-1/2';
+  const selectedSide=$('reviewSide').value;
+  const name=('PGN Review · '+white+' vs '+black).slice(0,76);
+  const record={
+   id:'pgn-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+   name,rootName:name,startFen:root.fen(),moves,mode:'tutor',humanColor:selectedSide,
+   opponentRating:Number($('opponentRating').value||1200),createdAt:Date.now(),updatedAt:Date.now(),
+   complete:true,result,endReason:result==='*'?'Imported PGN':result,
+   parentId:null,forkPly:null,ratingBefore:null,ratingAfter:null,ratingDelta:null,
+   importedFromPGN:true,whiteName:white,blackName:black
+  };
+  archiveGames.unshift(record);persistArchive();renderArchiveList();
+  reviewRecordId=record.id;openReplay(record.id);
+  $('postGameAnalysis').style.display='block';
+  $('postGameContent').innerHTML='<p class="muted">PGN loaded. Preparing the engine review…</p><div class="thinkingbar"><i></i></div>';
+  $('reviewStatus').textContent=moves.length+' half-moves loaded. Preparing analysis…';
+  if(window.__setTab)window.__setTab('report');
+  await runCompleteGameAnalysis(record);
+  $('reviewStatus').textContent='Review complete. Use the arrows to replay, or choose “Try a better move” in a critical moment.';
+  updateReviewControls();
+ }catch(error){
+  $('reviewStatus').textContent=error&&error.message?error.message:'Could not import this PGN.';
+ }finally{button.disabled=false}
+}
+function branchFromReview(recordId,ply,bestUci){
+ const record=archiveGames.find(r=>r.id===recordId);if(!record)return;
+ reviewRecordId=record.id;replayRecord=record;
+ replayIndex=Math.max(0,Math.min(record.moves.length,Number(ply)||0));
+ currentMode='tutor';human=record.humanColor||$('reviewSide').value||'w';flipped=human==='b';
+ $('color').value=human;updateModeUI();replayRender();
+ if(gameOver()){$('reviewStatus').textContent='This position is terminal. Choose the previous move to explore an alternative.';return}
+ continueFromReplay();
+ if(bestUci)drawArrow(bestUci);
+ if(window.__setTab)window.__setTab('board');
+ $('status').textContent=bestUci?'Alternative line started. The arrow marks the engine’s suggested move. Play it, or try another legal move.':'Alternative game started from the selected position.';
+ $('reviewStatus').textContent='New iteration created. Your original PGN review is preserved in the Game Library.';
+ updateReviewControls();
+}
+
 async function runCompleteGameAnalysis(record){
  const run=++analysisRun;
- // A resignation can happen while the engine is finishing an earlier search.
- // Wait briefly for UCI "bestmove" to release the worker before the report starts.
  for(let wait=0;sfPending&&wait<40;wait++)await new Promise(resolve=>setTimeout(resolve,100));
  if(run!==analysisRun)return;
  if(sfPending){sfPending=null;restartEngine()}
+ if(record.importedFromPGN&&!sfReady&&sfLoading){
+  for(let wait=0;wait<180&&!sfReady&&sfLoading;wait++){
+   if(run!==analysisRun)return;
+   if(wait%10===0)$('reviewStatus').textContent='Waiting for Stockfish to finish loading…';
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+ }
  const root=record.startFen||STANDARD_FEN,copy=new Chess(root),fens=[copy.fen()],moves=[];
  for(const saved of record.moves||[]){
   const m=copy.move(parseUci(saved.uci));if(!m)break;
   moves.push({uci:saved.uci,san:m.san,color:m.color,piece:m.piece,captured:m.captured||null,flags:m.flags,fenBefore:fens[fens.length-1],fenAfter:copy.fen()});
   fens.push(copy.fen());
  }
- const evals=new Array(fens.length).fill(null);
+ const evals=new Array(fens.length).fill(null),bestMoves=new Array(fens.length).fill(null);
  if(sfReady){
   for(let i=0;i<fens.length;i++){
    if(run!==analysisRun)return;
-   $('postGameStatus').textContent=`ANALYSING POSITION ${i+1} / ${fens.length}`;
-   // Terminal positions have no engine line: score them directly (pawns, White's view).
+   $('postGameStatus').textContent='ANALYSING POSITION '+(i+1)+' / '+fens.length;
+   if(record.importedFromPGN&&i%3===0)$('reviewStatus').textContent='Stockfish analysing position '+(i+1)+' of '+fens.length+'…';
    const t=new Chess(fens[i]);
    if(t.in_checkmate()){evals[i]=t.turn()==='w'?-20:20;continue}
    if(t.in_draw()){evals[i]=0;continue}
-   const result=await analyseFen(fens[i],1,7,null,6500);
+   const imported=!!record.importedFromPGN;
+   const result=await analyseFen(fens[i],1,7,null,imported?3000:6500,imported?650:null);
    if(run!==analysisRun)return;
    evals[i]=evalAsWhite(result,fens[i]);
+   bestMoves[i]=result&&result.lines&&result.lines[0]&&result.lines[0].pv?result.lines[0].pv[0]||null:null;
   }
  }
+ const reviewColor=record.humanColor||human;
  const rows=moves.map((m,i)=>{
-  const before=evals[i],after=evals[i+1],loss=before===null||after===null?null:(m.color==='w'?before-after:after-before);
-  const grade=labelLoss(loss);
+  const before=evals[i],after=evals[i+1];
+  const loss=before===null||after===null?null:(m.color==='w'?before-after:after-before);
+  const moverBefore=before===null?null:(m.color==='w'?before:-before);
+  const moverAfter=after===null?null:(m.color==='w'?after:-after);
+  const missedWin=moverBefore!==null&&moverAfter!==null&&moverBefore>=2.5&&moverAfter<=0.75&&loss>=1.5;
+  const grade=missedWin?{label:'Winning chance slipped',cls:'bad'}:labelLoss(loss);
+  const bestUci=bestMoves[i],bestSan=bestUci?uciLineToSan(m.fenBefore,[bestUci]):'';
   let note=moveIntent(m.fenBefore,m.uci).detail;
-  if(loss!==null&&loss>.9)note+=' Review the opponent’s strongest response; this move significantly changed the evaluation.';
-  return {...m,loss,grade,note};
+  if(missedWin)note+=' A clear winning advantage became much smaller; review the engine’s alternative before moving on.';
+  else if(loss!==null&&loss>.9)note+=' This move significantly changed the evaluation. Compare it with the engine’s preferred move.';
+  else if(loss!==null&&loss>.35)note+=' A more accurate continuation was available.';
+  return {...m,loss,grade,note,bestUci,bestSan,missedWin,moverBefore,moverAfter};
  });
- const mistakes=rows.filter(r=>r.loss!==null&&r.loss>.9).sort((a,b)=>b.loss-a.loss).slice(0,5);
- const summary=`${moves.length} half-moves · ${mistakes.length} significant mistake(s) detected`;
- let html=`<div class="rating-big"><div><span class="muted">Game result</span><strong style="font-size:19px">${escapeHtml(record.endReason||record.result||'Completed')}</strong></div><div class="rating-delta">${escapeHtml(summary)}</div></div>`;
- if(record.mode==='game'&&record.ratingDelta!==null&&record.ratingDelta!==undefined)html+=`<p class="muted">Local rating: ${record.ratingBefore} → <b>${record.ratingAfter}</b> (${record.ratingDelta>=0?'+':''}${record.ratingDelta}) against nominal ${record.opponentRating} strength.</p>`;
- if(!sfReady)html+='<p class="muted">Stockfish was unavailable, so every move is listed with a rule-based strategic note. Centipawn loss and engine accuracy were not calculated.</p>';
- else html+='<p class="muted">Engine review uses a lightweight depth-7 evaluation of every position. Centipawn loss is approximate and may differ from deeper desktop analysis.</p>';
- if(mistakes.length)html+=`<div class="analysis-section"><h3>Critical moments to revisit</h3><p>${mistakes.map(m=>`${escapeHtml(m.san)} (${m.color==='w'?'White':'Black'}) · ${m.loss.toFixed(2)} pawn loss`).join('<br>')}</p></div>`;
- else html+='<div class="analysis-section"><h3>Critical moments</h3><p>No large evaluation swings were identified at the analysis depth used, or the engine was unavailable.</p></div>';
- html+='<div class="tablewrap"><h3>Complete move-by-move report</h3><table class="analysis-table"><thead><tr><th>#</th><th>Side</th><th>Move</th><th>Assessment</th><th>Eval loss</th><th>Strategic note</th></tr></thead><tbody>';
- rows.forEach((r,i)=>{html+=`<tr><td>${i+1}</td><td>${r.color==='w'?'White':'Black'}</td><td><b>${escapeHtml(r.san)}</b></td><td class="${r.grade.cls}">${r.grade.label}</td><td>${r.loss===null?'—':r.loss.toFixed(2)}</td><td>${escapeHtml(r.note)}</td></tr>`});
+ const userRows=rows.filter(r=>r.color===reviewColor);
+ const mistakes=userRows.filter(r=>r.loss!==null&&r.loss>.9).sort((a,b)=>b.loss-a.loss).slice(0,8);
+ const missedWins=userRows.filter(r=>r.missedWin);
+ const inaccuracies=userRows.filter(r=>r.loss!==null&&r.loss>.35&&r.loss<=.9);
+ const summary=moves.length+' half-moves · '+mistakes.length+' major mistake(s) · '+missedWins.length+' winning chance(s) slipped';
+ let html='<div class="rating-big"><div><span class="muted">Imported game · your side: '+(reviewColor==='w'?'White':'Black')+'</span><strong style="font-size:19px">'+escapeHtml(record.endReason||record.result||'Completed')+'</strong></div><div class="rating-delta">'+escapeHtml(moves.length+' half-moves · '+mistakes.length+' major mistakes')+'</div></div>';
+ if(!sfReady)html+='<p class="muted">Stockfish was unavailable, so this review contains legal-move and strategic notes only. Engine accuracy, best alternatives and winning-chance detection need Stockfish.</p>';
+ else html+='<p class="muted">Stockfish 19 review · lightweight search for each position. Evaluation swings and winning-chance flags are estimates, not proof of a forced win.</p>';
+ if(missedWins.length){
+  html+='<div class="analysis-section"><h3>Winning chances that slipped away</h3><p>';
+  html+=missedWins.map(m=>'Move '+escapeHtml(m.san)+' · advantage fell from about '+m.moverBefore.toFixed(1)+' to '+m.moverAfter.toFixed(1)+' pawns. Best alternative: <b>'+escapeHtml(m.bestSan||'not available')+'</b>.').join('<br>');
+  html+='</p></div>';
+ }
+ if(mistakes.length){
+  html+='<div class="analysis-section"><h3>Your critical moments</h3><p>';
+  html+=mistakes.map(m=>escapeHtml(m.san)+' · '+m.grade.label+' · '+m.loss.toFixed(2)+' pawn evaluation swing'+(m.bestSan?' · Engine preferred '+escapeHtml(m.bestSan):'')).join('<br>');
+  html+='</p></div>';
+ }else html+='<div class="analysis-section"><h3>Critical moments</h3><p>No major engine-rated mistakes were detected for your selected side, or the engine was unavailable.';
+ if(!mistakes.length)html+=' Minor inaccuracies may still be worth reviewing.';
+ if(!mistakes.length)html+='</p></div>';
+ if(inaccuracies.length)html+='<p class="muted">Also found '+inaccuracies.length+' smaller inaccuracy / inaccuracies on your side.</p>';
+ html+='<div class="tablewrap"><h3>Move-by-move review · select a better move to branch</h3><table class="analysis-table"><thead><tr><th>#</th><th>Side</th><th>Move played</th><th>Grade</th><th>Loss</th><th>Engine alternative</th></tr></thead><tbody>';
+ rows.forEach((r,i)=>{
+  const canBranch=r.color===reviewColor&&r.bestUci&&r.bestUci!==r.uci&&r.loss!==null&&r.loss>.35;
+  const alt=r.bestSan?escapeHtml(r.bestSan):'—';
+  const branch=canBranch?'<button class="btn small review-branch" type="button" data-review-id="'+escapeHtml(record.id)+'" data-review-ply="'+i+'" data-best-uci="'+escapeHtml(r.bestUci)+'">Try better move</button>':'';
+  const playedBest=r.color===reviewColor&&r.bestUci===r.uci?'<span class="good">Best move</span>':'';
+  html+='<tr><td>'+(Math.floor(i/2)+1)+(r.color==='b'?'…':'')+'</td><td>'+(r.color==='w'?'White':'Black')+'</td><td><b>'+escapeHtml(r.san)+'</b></td><td class="'+r.grade.cls+'">'+r.grade.label+'</td><td>'+(r.loss===null?'—':r.loss.toFixed(2))+'</td><td>'+alt+' '+branch+' '+playedBest+'</td></tr>';
+ });
  html+='</tbody></table></div>';
- $('postGameContent').innerHTML=html;$('postGameStatus').textContent='REPORT COMPLETE';record.analysisSummary=summary;syncRecord();
+ $('postGameContent').innerHTML=html;
+ $('postGameStatus').textContent=sfReady?'REPORT COMPLETE · STOCKFISH 19':'REPORT COMPLETE · ENGINE UNAVAILABLE';
+ record.analysisSummary=summary;
+ record.reviewRows=rows.map(r=>({uci:r.uci,san:r.san,color:r.color,loss:r.loss,grade:r.grade.label,bestUci:r.bestUci,bestSan:r.bestSan,missedWin:r.missedWin,note:r.note}));
+ record.reviewedSide=reviewColor;
+ record.updatedAt=Date.now();
+ if(!replayRecord)syncRecord();
+ persistArchive();renderArchiveList();
+ updateReviewControls();
 }
 function replayRender(){
  if(!replayRecord)return;
@@ -1517,6 +1676,7 @@ function replayRender(){
  $('continueFromHere').disabled=gameOver();
  $('branchHint').textContent=gameOver()?'This position is terminal. Go back one or more moves to create a variation.':'Create a new iteration from this exact position.';
  scanBothSides();
+ updateReviewControls();
 }
 function openReplay(id){
  const rec=archiveGames.find(r=>r.id===id);if(!rec)return;
@@ -1525,6 +1685,8 @@ function openReplay(id){
  updateModeUI();
  $('postGameAnalysis').style.display=rec.complete?'block':'none';
  replayRender();
+ if(rec.importedFromPGN){reviewRecordId=rec.id;$('reviewStatus').textContent='Imported PGN loaded. Run Analyse game to generate move recommendations.'}
+ updateReviewControls();
 }
 function stepReplay(to){if(!replayRecord)return;replayIndex=Math.max(0,Math.min(replayRecord.moves.length,to));replayRender()}
 function continueFromReplay(){
@@ -1649,6 +1811,23 @@ function initV4(){
  renderLevelChip();
  human=$('color').value;flipped=human==='b';resetReplayControls();
  updateModeUI();renderArchiveList();
+ $('reviewPgnFile').addEventListener('change',async ev=>{
+  const file=ev.target.files&&ev.target.files[0];if(!file)return;
+  if(file.size>2*1024*1024){$('reviewStatus').textContent='PGN file is larger than 2 MB. Please use a smaller game file.';ev.target.value='';return}
+  try{$('reviewPgn').value=await file.text();$('reviewStatus').textContent='Loaded '+file.name+'. Choose your side, then analyse the game.'}
+  catch(e){$('reviewStatus').textContent='Could not read that file.'}
+ });
+ $('analysePgn').onclick=importPgnAndAnalyse;
+ $('reviewStart').onclick=()=>{if(replayRecord&&replayRecord.id===reviewRecordId)stepReplay(0)};
+ $('reviewBack').onclick=()=>{if(replayRecord&&replayRecord.id===reviewRecordId)stepReplay(replayIndex-1)};
+ $('reviewForward').onclick=()=>{if(replayRecord&&replayRecord.id===reviewRecordId)stepReplay(replayIndex+1)};
+ $('reviewEnd').onclick=()=>{if(replayRecord&&replayRecord.id===reviewRecordId)stepReplay(replayRecord.moves.length)};
+ $('reviewShowBoard').onclick=()=>{if(window.__setTab)window.__setTab('board');$('reviewStatus').textContent='Board view selected. Use the replay controls to move through the imported game.'};
+ $('reviewBranch').onclick=()=>{if(replayRecord&&replayRecord.id===reviewRecordId)branchFromReview(reviewRecord.id,replayIndex,null)};
+ $('postGameContent').addEventListener('click',ev=>{
+  const button=ev.target.closest?ev.target.closest('[data-review-ply]'):null;if(!button)return;
+  branchFromReview(button.dataset.reviewId,Number(button.dataset.reviewPly),button.dataset.bestUci||null);
+ });
  activeRecord=freshRecord();renderBoard();scanBothSides();
  if(human==='b')startComputerGameV4();
 }
