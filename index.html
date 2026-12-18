@@ -1507,8 +1507,11 @@ function updateReviewControls(){
  $('reviewBranch').disabled=!loaded||replayIndex>=total;
 }
 function pgnTag(pgn,name){
- const re=new RegExp('^\\\\['+name+'\\\\s+"((?:\\\\\\\\.|[^"])*)"\\\\]','mi'),m=pgn.match(re);
- return m?m[1].replace(/\\\\(["\\\\])/g,'$1'):'';
+ const prefix='['+name+' ';
+ const line=pgn.split(/\r?\n/).find(row=>row.trim().startsWith(prefix));
+ if(!line)return '';
+ const match=line.trim().match(/^\[[A-Za-z0-9_]+\s+"((?:\\.|[^"])*)"\]$/);
+ return match?match[1].replace(/\\"/g,'"').replace(/\\\\/g,'\\'):'';
 }
 async function importPgnAndAnalyse(){
  const raw=$('reviewPgn').value.trim(),button=$('analysePgn');
